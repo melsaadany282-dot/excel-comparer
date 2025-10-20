@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Excel File Comparison Tool</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Font settings, prioritizing Inter */
+        :root {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Hide scrollbar but allow scrolling */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none; /* IE and Edge */
+            scrollbar-width: none; /* Firefox */
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 md:p-8">
+
+    <!-- Load SheetJS library for Excel reading/writing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Load FileSaver library for file download -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-10 p-6 bg-white shadow-lg rounded-2xl">
+            <h1 class="text-3xl font-bold text-indigo-700 mb-2">Excel Data Comparison & Matching</h1>
+            <p class="text-gray-600">Upload two files, select key columns, and if any match is found, get the two complete original columns.</p>
+        </header>
+
+        <!-- File Upload Area -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- File One Upload -->
+            <div id="file-a-container" class="bg-white p-6 rounded-xl shadow-md border border-indigo-200">
+                <label for="fileA" class="block text-xl font-semibold text-gray-700 mb-4">File One (A)</label>
+                <input type="file" id="fileA" accept=".xlsx, .xls, .csv" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 transition duration-150">
+                <div id="colSelectA" class="mt-4 hidden">
+                    <label for="selectColA" class="block text-sm font-medium text-gray-700 mb-1">Select Key Column in A:</label>
+                    <select id="selectColA" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md"></select>
+                </div>
+            </div>
+
+            <!-- File Two Upload -->
+            <div id="file-b-container" class="bg-white p-6 rounded-xl shadow-md border border-blue-200">
+                <label for="fileB" class="block text-xl font-semibold text-gray-700 mb-4">File Two (B)</label>
+                <input type="file" id="fileB" accept=".xlsx, .xls, .csv" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition duration-150">
+                <div id="colSelectB" class="mt-4 hidden">
+                    <label for="selectColB" class="block text-sm font-medium text-gray-700 mb-1">Select Key Column in B:</label>
+                    <select id="selectColB" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md"></select>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Output Notice -->
+        <div class="bg-indigo-50 p-4 rounded-xl shadow-inner mb-8 border border-indigo-300">
+            <p class="text-sm font-bold text-indigo-800">Note: If any match is found between the key columns, the output file will contain the two <strong>entire original columns</strong> you selected for comparison.</p>
+        </div>
+
+
+        <!-- Compare Button and Status -->
+        <div class="flex flex-col items-center gap-4">
+            <button id="compareBtn" class="w-full md:w-auto px-8 py-3 text-lg font-bold text-white bg-green-500 rounded-full shadow-lg hover:bg-green-600 focus:outline-none focus:ring-4 focus:ring-green-300 transition duration-200 disabled:opacity-50" disabled>
+                <span id="btnText">Start Comparison</span>
+                <span id="btnSpinner" class="hidden animate-spin h-5 w-5 border-4 border-t-white border-green-200 rounded-full mr-2"></span>
+            </button>
+            
+            <div id="statusMessage" class="min-h-[2rem] text-center text-md font-medium text-gray-600"></div>
+        </div>
+
+        <!-- Results and Download Area -->
+        <div id="resultsArea" class="mt-10 p-6 bg-white rounded-xl shadow-xl hidden">
+            <h2 class="text-2xl font-semibold text-gray-700 mb-4 border-b pb-2">Results</h2>
+            <div class="flex items-center justify-between flex-wrap gap-4">
+                <p class="text-xl text-gray-600">Comparison Result: <span id="matchStatus" class="font-bold text-green-600"></span></p>
+                <button id="downloadBtn" class="px-6 py-2 text-base font-semibold text-white bg-indigo-600 rounded-full shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 transition duration-200 disabled:opacity-50">
+                    Download Result (Excel)
+                </button>
+            </div>
+
+            <!-- Quick Preview of Matched Data -->
+            <h3 class="text-lg font-semibold text-gray-700 mt-6 mb-3">Preview of the First 10 Rows:</h3>
+            <div class="overflow-x-auto border rounded-lg shadow-inner hide-scrollbar">
+                <table id="previewTable" class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50 sticky top-0">
+                        <!-- Table headers will be added here -->
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        <!-- Matched rows will be added here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables to store data and headers
+        let dataA = [];
+        let dataB = [];
+        let headersA = [];
+        let headersB = [];
+        let resultData = [];
+
+        // Define main elements
+        const fileAInput = document.getElementById('fileA');
+        const fileBInput = document.getElementById('fileB');
+        const selectColA = document.getElementById('selectColA');
+        const selectColB = document.getElementById('selectColB');
+        const colSelectA = document.getElementById('colSelectA');
+        const colSelectB = document.getElementById('colSelectB');
+        const compareBtn = document.getElementById('compareBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const statusMessage = document.getElementById('statusMessage');
+        const resultsArea = document.getElementById('resultsArea');
+        const matchStatus = document.getElementById('matchStatus');
+        const previewTable = document.getElementById('previewTable');
+        const btnText = document.getElementById('btnText');
+        const btnSpinner = document.getElementById('btnSpinner');
+
+        // **********************************************
+        // 1. Excel File Reading Functions
+        // **********************************************
+        function readFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const sheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[sheetName];
+                        const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                        if (json.length === 0) {
+                            reject(new Error("File is empty or contains no data."));
+                            return;
+                        }
+                        const fileHeaders = json[0];
+                        const fileData = json.slice(1);
+                        resolve({ data: fileData, headers: fileHeaders });
+                    } catch (error) {
+                        reject(new Error(`Error reading or parsing the file: ${error.message}`));
+                    }
+                };
+                reader.onerror = () => reject(new Error("An error occurred while reading the file."));
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // **********************************************
+        // 2. Event Handling and UI Updates
+        // **********************************************
+        function updateColumnSelector(headers, selectElement) {
+            selectElement.innerHTML = ''; // Clear old elements
+            headers.forEach((header, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = `${header} (Column ${index + 1})`;
+                selectElement.appendChild(option);
+            });
+            selectElement.closest('div').classList.remove('hidden');
+        }
+
+        async function handleFileInputChange(event, fileType) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            statusMessage.textContent = `Reading File ${fileType}...`;
+            compareBtn.disabled = true;
+
+            try {
+                const { data, headers } = await readFile(file);
+                if (fileType === 'A') {
+                    dataA = data;
+                    headersA = headers;
+                    updateColumnSelector(headersA, selectColA);
+                } else {
+                    dataB = data;
+                    headersB = headers;
+                    updateColumnSelector(headersB, selectColB);
+                }
+                statusMessage.textContent = `File ${fileType} read successfully.`;
+            } catch (error) {
+                console.error(`Error reading File ${fileType}:`, error);
+                statusMessage.textContent = `!Error in File ${fileType}: ${error.message}. Please try another file.`;
+                if (fileType === 'A') {
+                    dataA = [];
+                    colSelectA.classList.add('hidden');
+                } else {
+                    dataB = [];
+                    colSelectB.classList.add('hidden');
+                }
+            } finally {
+                checkReadyToCompare();
+            }
+        }
+
+        function checkReadyToCompare() {
+            const isReady = dataA.length > 0 && dataB.length > 0;
+            compareBtn.disabled = !isReady;
+            if (isReady) {
+                statusMessage.textContent = "Now, select the key columns and click 'Start Comparison'.";
+            }
+        }
+
+        fileAInput.addEventListener('change', (e) => handleFileInputChange(e, 'A'));
+        fileBInput.addEventListener('change', (e) => handleFileInputChange(e, 'B'));
+        compareBtn.addEventListener('click', startComparison);
+        downloadBtn.addEventListener('click', downloadResultFile);
+
+        // **********************************************
+        // 3. Core Comparison Logic
+        // **********************************************
+        function startComparison() {
+            compareBtn.disabled = true;
+            btnText.textContent = 'Processing...';
+            btnSpinner.classList.remove('hidden');
+            statusMessage.textContent = 'Comparing data...';
+            resultsArea.classList.add('hidden');
+
+            const colIndexA = parseInt(selectColA.value);
+            const colIndexB = parseInt(selectColB.value);
+
+            setTimeout(() => {
+                try {
+                    resultData = findMatchAndGetColumns(dataA, dataB, colIndexA, colIndexB, headersA, headersB);
+                    displayResults(resultData);
+                } catch (error) {
+                    console.error("Comparison Error:", error);
+                    statusMessage.textContent = `!Error: Comparison failed. ${error.message}`;
+                } finally {
+                    compareBtn.disabled = false;
+                    btnText.textContent = 'Start Comparison';
+                    btnSpinner.classList.add('hidden');
+                }
+            }, 100);
+        }
+
+        /**
+         * NEW LOGIC: Checks if at least one match exists. If so, returns the two full original columns.
+         * Otherwise, returns an empty result.
+         */
+        function findMatchAndGetColumns(data1, data2, colIndex1, colIndex2, headers1, headers2) {
+            const valuesA = new Set(data1.map(row => String(row[colIndex1]).trim().toUpperCase()));
+            
+            let matchFound = false;
+            for (const row of data2) {
+                const valueB = String(row[colIndex2]).trim().toUpperCase();
+                if (valuesA.has(valueB)) {
+                    matchFound = true;
+                    break; 
+                }
+            }
+
+            const output = [];
+            const newHeaders = [`${headers1[colIndex1]} (from File A)`, `${headers2[colIndex2]} (from File B)`];
+            output.push(newHeaders);
+
+            if (matchFound) {
+                const colA = data1.map(row => row[colIndex1]);
+                const colB = data2.map(row => row[colIndex2]);
+                const maxLength = Math.max(colA.length, colB.length);
+
+                for (let i = 0; i < maxLength; i++) {
+                    output.push([colA[i] ?? '', colB[i] ?? '']);
+                }
+            }
+            
+            return output;
+        }
+
+        // **********************************************
+        // 4. Display and Download Results
+        // **********************************************
+        function displayResults(results) {
+            const dataRows = results.slice(1);
+            const hasMatches = dataRows.length > 0;
+
+            if(hasMatches) {
+                matchStatus.textContent = 'Match Found! Displaying full columns.';
+                matchStatus.className = 'font-bold text-green-600';
+                 statusMessage.textContent = `Comparison successful! A match was found.`;
+            } else {
+                matchStatus.textContent = 'No Matches Found.';
+                matchStatus.className = 'font-bold text-orange-600';
+                statusMessage.textContent = 'Comparison complete. No common values were found in the selected columns.';
+            }
+
+            resultsArea.classList.remove('hidden');
+            downloadBtn.disabled = !hasMatches;
+
+
+            const thead = previewTable.querySelector('thead');
+            thead.innerHTML = '';
+            let headerRowHTML = '<tr class="text-left">';
+            results[0].forEach(header => {
+                headerRowHTML += `<th scope="col" class="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider">${header}</th>`;
+            });
+            headerRowHTML += '</tr>';
+            thead.innerHTML = headerRowHTML;
+
+            const tbody = previewTable.querySelector('tbody');
+            tbody.innerHTML = '';
+            dataRows.slice(0, 10).forEach(row => {
+                let rowHTML = '<tr class="hover:bg-indigo-50/20">';
+                row.forEach(cell => {
+                    const cellContent = cell ?? '-';
+                    rowHTML += `<td class="px-3 py-2 whitespace-nowrap text-sm text-gray-900">${cellContent}</td>`;
+                });
+                rowHTML += '</tr>';
+                tbody.innerHTML += rowHTML;
+            });
+        }
+
+        function downloadResultFile() {
+            if (resultData.length <= 1) {
+                statusMessage.textContent = 'No data to download!';
+                return;
+            }
+
+            const ws = XLSX.utils.aoa_to_sheet(resultData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Full Columns");
+
+            const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'binary' });
+
+            function s2ab(s) {
+                const buf = new ArrayBuffer(s.length);
+                const view = new Uint8Array(buf);
+                for (let i = 0; i < s.length; i++) view[i] = s.charCodeAt(i) & 0xFF;
+                return buf;
+            }
+
+            const blob = new Blob([s2ab(wbout)], { type: "application/octet-stream" });
+            saveAs(blob, "Full_Columns_Report.xlsx");
+        }
+    </script>
+</body>
+</html>
+
